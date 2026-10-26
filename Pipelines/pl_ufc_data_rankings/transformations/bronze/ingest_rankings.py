@@ -1,9 +1,7 @@
 """Ingesta historica de rankings en la capa Bronze de Lakeflow SDP.
 
-Configurar `rankings.historical_csv_path` en la configuracion del pipeline
-con la ruta completa del CSV en un Unity Catalog Volume, por ejemplo:
-`/Volumes/ufc_data/landing/vol_landing/rankings/historical/rankings.csv`.
-El pipeline debe incluir este archivo Python como fuente.
+El CSV debe existir en la ruta PATH de Unity Catalog Volume antes de ejecutar
+el pipeline. El pipeline debe incluir este archivo Python como fuente.
 """
 
 from pyspark import pipelines as dp
@@ -21,6 +19,8 @@ RANKINGS_SCHEMA = StructType(
     ]
 )
 
+FILE = "ufc_rankings_history.csv"
+PATH = f"/Volumes/ufc_data/landing/vol_landing/rankings/all/{FILE}"
 
 @dp.materialized_view(
     name="ufc_data.bronze.b_ufc_rankings",
@@ -28,12 +28,10 @@ RANKINGS_SCHEMA = StructType(
     schema=RANKINGS_SCHEMA,
 )
 def ingest_rankings():
-    source_path = spark.conf.get("rankings.historical_csv_path")
-
     return (
         spark.read.format("csv")
         .option("header", "true")
         .option("enforceSchema", "false")
         .schema(RANKINGS_SCHEMA)
-        .load(source_path)
+        .load(PATH)
     )
