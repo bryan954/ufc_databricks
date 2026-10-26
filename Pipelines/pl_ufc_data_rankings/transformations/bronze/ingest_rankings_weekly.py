@@ -34,9 +34,22 @@ WEEKLY_JSON_SCHEMA = StructType(
 )
 
 
+def _pipeline_batch_id():
+    batch_id = spark.conf.get("spark.databricks.pipelines.updateId", "")
+    if not batch_id:
+        batch_id = spark.conf.get("rankings.batch_id", "")
+    if not batch_id:
+        raise ValueError(
+            "No se encontro el ID de la ejecucion del pipeline; "
+            "configure rankings.batch_id para esta ejecucion."
+        )
+    return batch_id
+
+
 @dp.append_flow(target=TARGET, name="ingest_rankings_weekly")
 def ingest_rankings_weekly():
     weekly_path = spark.conf.get("rankings.weekly_json_path", DEFAULT_WEEKLY_JSON_PATH)
+    batch_id = _pipeline_batch_id()
 
     # Cada archivo es un objeto JSON formateado en varias lineas.
     snapshots = (
@@ -46,7 +59,10 @@ def ingest_rankings_weekly():
         .schema(WEEKLY_JSON_SCHEMA)
         .load(weekly_path)
     )
-    divisions = snapshots.select(F.explode("divisions").alias("division"))
+    divisions = snapshots.select(
+        F.explode("divisions").alias("division"),
+        F.col("_metadata.file_name").alias("source_file"),
+    )
 
     champions = (
         divisions.where(F.col("division.champion.name").isNotNull())
@@ -55,6 +71,7 @@ def ingest_rankings_weekly():
             F.col("division.division").alias("weightclass"),
             F.col("division.champion.name").alias("fighter"),
             F.lit("0").alias("rank"),
+            "source_file",
         )
     )
     fighters = (
@@ -62,13 +79,24 @@ def ingest_rankings_weekly():
             F.col("division.updatedAt").alias("date"),
             F.col("division.division").alias("weightclass"),
             F.explode("division.fighters").alias("entry"),
+            "source_file",
         )
         .select(
             "date",
             "weightclass",
             F.col("entry.name").alias("fighter"),
             F.col("entry.rank").cast("string").alias("rank"),
+            "source_file",
         )
     )
 
-    return champions.unionByName(fighters)
+    return champions.unionByName(fighters).select(
+        "date",
+        "weightclass",
+        "fighter",
+        "rank",
+        F.current_timestamp().alias("ingestion_timestamp"),
+        "source_file",
+        F.lit("ufc_rankings").alias("source_system"),
+        F.lit(batch_id).alias("batch_id"),
+    )

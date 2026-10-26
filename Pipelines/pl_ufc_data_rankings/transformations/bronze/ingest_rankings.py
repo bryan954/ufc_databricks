@@ -6,12 +6,13 @@ El flujo historico se repite solamente durante un full refresh.
 """
 
 from pyspark import pipelines as dp
-from pyspark.sql.types import StringType, StructField, StructType
+from pyspark.sql import functions as F
+from pyspark.sql.types import StringType, StructField, StructType, TimestampType
 
 
 # Bronze conserva los valores originales. Los tipos de fecha y rango se
 # normalizaran en Silver, donde tambien se pueden tratar valores no numericos.
-RANKINGS_SCHEMA = StructType(
+CSV_SCHEMA = StructType(
     [
         StructField("date", StringType(), True),
         StructField("weightclass", StringType(), True),
@@ -19,25 +20,58 @@ RANKINGS_SCHEMA = StructType(
         StructField("rank", StringType(), True),
     ]
 )
+BRONZE_SCHEMA = StructType(
+    CSV_SCHEMA.fields
+    + [
+        StructField("ingestion_timestamp", TimestampType(), True),
+        StructField("source_file", StringType(), True),
+        StructField("source_system", StringType(), True),
+        StructField("batch_id", StringType(), True),
+    ]
+)
 
 FILE = "ufc_rankings_history.csv"
 PATH = f"/Volumes/ufc_data/landing/vol_landing/rankings/all/{FILE}"
 TARGET = "ufc_data.bronze.b_ufc_rankings"
 
+
+def _pipeline_batch_id():
+    batch_id = spark.conf.get("spark.databricks.pipelines.updateId", "")
+    if not batch_id:
+        batch_id = spark.conf.get("rankings.batch_id", "")
+    if not batch_id:
+        raise ValueError(
+            "No se encontro el ID de la ejecucion del pipeline; "
+            "configure rankings.batch_id para esta ejecucion."
+        )
+    return batch_id
+
+
 dp.create_streaming_table(
     name=TARGET,
     comment="Historial de rankings UFC cargado desde CSV y JSON semanales.",
-    schema=RANKINGS_SCHEMA,
+    schema=BRONZE_SCHEMA,
     table_properties={"quality": "bronze"},
 )
 
 
 @dp.append_flow(target=TARGET, name="ingest_rankings_history", once=True)
 def ingest_rankings_history():
+    batch_id = _pipeline_batch_id()
     return (
         spark.read.format("csv")
         .option("header", "true")
         .option("enforceSchema", "false")
-        .schema(RANKINGS_SCHEMA)
+        .schema(CSV_SCHEMA)
         .load(PATH)
+        .select(
+            "date",
+            "weightclass",
+            "fighter",
+            "rank",
+            F.current_timestamp().alias("ingestion_timestamp"),
+            F.lit(FILE).alias("source_file"),
+            F.lit("ufc_rankings").alias("source_system"),
+            F.lit(batch_id).alias("batch_id"),
+        )
     )
