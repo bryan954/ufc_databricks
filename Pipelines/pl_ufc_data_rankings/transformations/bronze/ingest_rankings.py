@@ -1,7 +1,8 @@
-"""Ingesta historica de rankings en la capa Bronze de Lakeflow SDP.
+"""Carga una vez el CSV historico en la tabla Bronze de rankings.
 
 El CSV debe existir en la ruta PATH de Unity Catalog Volume antes de ejecutar
-el pipeline. El pipeline debe incluir este archivo Python como fuente.
+el pipeline. Este archivo y el flujo semanal pertenecen al mismo pipeline SDP.
+El flujo historico se repite solamente durante un full refresh.
 """
 
 from pyspark import pipelines as dp
@@ -21,13 +22,18 @@ RANKINGS_SCHEMA = StructType(
 
 FILE = "ufc_rankings_history.csv"
 PATH = f"/Volumes/ufc_data/landing/vol_landing/rankings/all/{FILE}"
+TARGET = "ufc_data.bronze.b_ufc_rankings"
 
-@dp.materialized_view(
-    name="ufc_data.bronze.b_ufc_rankings",
-    comment="Rankings historicos del CSV original en la capa Bronze.",
+dp.create_streaming_table(
+    name=TARGET,
+    comment="Historial de rankings UFC cargado desde CSV y JSON semanales.",
     schema=RANKINGS_SCHEMA,
+    table_properties={"quality": "bronze"},
 )
-def ingest_rankings():
+
+
+@dp.append_flow(target=TARGET, name="ingest_rankings_history", once=True)
+def ingest_rankings_history():
     return (
         spark.read.format("csv")
         .option("header", "true")
