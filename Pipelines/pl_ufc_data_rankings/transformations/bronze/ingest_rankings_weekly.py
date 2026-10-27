@@ -99,4 +99,5 @@ def ingest_rankings_weekly():
         "source_file",
         F.lit("ufc_rankings").alias("source_system"),
         F.lit(batch_id).alias("batch_id"),
+        F.to_date(F.current_timestamp()).alias("ingestion_date")
     )

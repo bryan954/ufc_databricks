@@ -7,7 +7,7 @@ El flujo historico se repite solamente durante un full refresh.
 
 from pyspark import pipelines as dp
 from pyspark.sql import functions as F
-from pyspark.sql.types import StringType, StructField, StructType, TimestampType
+from pyspark.sql.types import StringType, StructField, StructType, TimestampType, DateType
 
 import uuid
 
@@ -29,6 +29,7 @@ BRONZE_SCHEMA = StructType(
         StructField("source_file", StringType(), True),
         StructField("source_system", StringType(), True),
         StructField("batch_id", StringType(), True),
+        StructField("ingestion_date", DateType(), True)
     ]
 )
 
@@ -73,5 +74,6 @@ def ingest_rankings_history():
             F.lit(FILE).alias("source_file"),
             F.lit("ufc_rankings").alias("source_system"),
             F.lit(batch_id).alias("batch_id"),
+            F.to_date(F.current_timestamp()).alias("ingestion_date")
         )
     )
