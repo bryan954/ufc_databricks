@@ -9,6 +9,8 @@ from pyspark import pipelines as dp
 from pyspark.sql import functions as F
 from pyspark.sql.types import StringType, StructField, StructType, TimestampType
 
+import uuid
+
 
 # Bronze conserva los valores originales. Los tipos de fecha y rango se
 # normalizaran en Silver, donde tambien se pueden tratar valores no numericos.
@@ -36,15 +38,13 @@ TARGET = "ufc_data.bronze.b_ufc_rankings"
 
 
 def _pipeline_batch_id():
-    batch_id = spark.conf.get("spark.databricks.pipelines.updateId", "")
-    if not batch_id:
-        batch_id = spark.conf.get("rankings.batch_id", "")
-    if not batch_id:
-        raise ValueError(
-            "No se encontro el ID de la ejecucion del pipeline; "
-            "configure rankings.batch_id para esta ejecucion."
-        )
-    return batch_id
+    """Genera un ID unico para cada ejecucion del pipeline.
+
+    En Serverless, spark.conf.get() no permite acceder a claves arbitrarias
+    como spark.databricks.pipelines.updateId. Se usa un UUID como
+    identificador unico de ejecucion.
+    """
+    return str(uuid.uuid4())
 
 
 dp.create_streaming_table(
@@ -65,10 +65,10 @@ def ingest_rankings_history():
         .schema(CSV_SCHEMA)
         .load(PATH)
         .select(
-            "date",
-            "weightclass",
-            "fighter",
-            "rank",
+            F.col("date"),
+            F.col("weightclass"),
+            F.col("fighter"),
+            F.col("rank"),
             F.current_timestamp().alias("ingestion_timestamp"),
             F.lit(FILE).alias("source_file"),
             F.lit("ufc_rankings").alias("source_system"),

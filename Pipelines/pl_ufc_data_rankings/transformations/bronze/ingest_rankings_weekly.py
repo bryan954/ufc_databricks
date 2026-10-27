@@ -10,6 +10,8 @@ from pyspark import pipelines as dp
 from pyspark.sql import functions as F
 from pyspark.sql.types import ArrayType, IntegerType, StringType, StructField, StructType
 
+import uuid
+
 
 TARGET = "ufc_data.bronze.b_ufc_rankings"
 DEFAULT_WEEKLY_JSON_PATH = "/Volumes/ufc_data/landing/vol_landing/rankings/week/"
@@ -35,15 +37,13 @@ WEEKLY_JSON_SCHEMA = StructType(
 
 
 def _pipeline_batch_id():
-    batch_id = spark.conf.get("spark.databricks.pipelines.updateId", "")
-    if not batch_id:
-        batch_id = spark.conf.get("rankings.batch_id", "")
-    if not batch_id:
-        raise ValueError(
-            "No se encontro el ID de la ejecucion del pipeline; "
-            "configure rankings.batch_id para esta ejecucion."
-        )
-    return batch_id
+    """Genera un ID unico para cada ejecucion del pipeline.
+
+    En Serverless, spark.conf.get() no permite acceder a claves arbitrarias
+    como spark.databricks.pipelines.updateId. Se usa un UUID como
+    identificador unico de ejecucion.
+    """
+    return str(uuid.uuid4())
 
 
 @dp.append_flow(target=TARGET, name="ingest_rankings_weekly")
