@@ -137,7 +137,7 @@ def transform_rankings():
     )
     with_division = cleaned.withColumn(
         "division",
-        F.coalesce(F.element_at(DIVISION_MAP, division_key), F.lit("cambio_manual")),
+        F.coalesce(F.element_at(DIVISION_MAP, division_key), F.lit("open_weight")),
     )
 
     # La clave se calcula con valores ya tipados y normalizados; el IDENTITY
