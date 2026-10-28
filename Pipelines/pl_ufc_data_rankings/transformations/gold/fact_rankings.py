@@ -137,7 +137,7 @@ def fact_ranking():
     table_properties={"quality": "gold"},
 )
 def ranking_cuarentena():
-    """Registra alias aprobados y sugiere nombres para casos pendientes."""
+    """Conserva la incidencia mas reciente por peleador si el nombre difiere."""
     resueltos = spark.read.table(RESOLVED_VIEW)
     sin_peleador = (
         resueltos.where(
@@ -198,7 +198,7 @@ def ranking_cuarentena():
         .when(F.col("peleador_id").isNull(), "peleador_sin_id")
         .otherwise("alias_resuelto")
     )
-    return incidencias.select(
+    cuarentena = incidencias.select(
         "ranking_id",
         "clave_registro",
         F.col("date").alias("fecha"),
@@ -217,4 +217,16 @@ def ranking_cuarentena():
         F.col("division").alias("division_codigo"),
         "division_id",
         motivo.alias("motivo"),
+    ).where(F.col("distancia_levenshtein") > 0)
+
+    # Ante varias filas en la misma fecha, la clave estable desempata.
+    ultimo_por_peleador = Window.partitionBy("nombre_ranking").orderBy(
+        F.col("fecha").desc(), F.col("clave_registro").asc()
+    )
+    return (
+        cuarentena.withColumn(
+            "_orden_reciente", F.row_number().over(ultimo_por_peleador)
+        )
+        .where(F.col("_orden_reciente") == 1)
+        .drop("_orden_reciente")
     )
