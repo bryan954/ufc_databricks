@@ -1,6 +1,7 @@
-"""Limpia y deduplica los rankings de Bronze en una tabla Silver incremental."""
+"""Limpia los rankings de Bronze y conserva el menor rango por fecha."""
 
 from pyspark import pipelines as dp
+from pyspark.sql import Window
 from pyspark.sql import functions as F
 
 
@@ -89,7 +90,7 @@ DIVISION_MAP = F.create_map(
 )
 
 SILVER_SCHEMA = """
-    ranking_id BIGINT GENERATED ALWAYS AS IDENTITY,
+    ranking_id BIGINT NOT NULL,
     date DATE NOT NULL,
     weightclass STRING NOT NULL,
     fighter STRING NOT NULL,
@@ -107,17 +108,17 @@ SILVER_SCHEMA = """
 @dp.expect_all_or_drop(RAW_EXPECTATIONS)
 def rankings_bronze_validated():
     """Descarta entradas invalidas y registra conteos en Data quality."""
-    return spark.readStream.table(BRONZE_TABLE)
+    return spark.read.table(BRONZE_TABLE)
 
 
-@dp.table(
+@dp.materialized_view(
     name=SILVER_TABLE,
-    comment="Rankings UFC limpios, tipados y sin registros duplicados.",
+    comment="Rankings UFC limpios, con el menor rank por fecha, categoria y peleador.",
     table_properties={"quality": "silver"},
     schema=SILVER_SCHEMA,
 )
 def transform_rankings():
-    bronze = spark.readStream.table("v_rankings_bronze_validated")
+    bronze = spark.read.table("v_rankings_bronze_validated")
 
     cleaned = bronze.select(
         F.expr("try_cast(`date` AS DATE)").alias("date"),
@@ -140,8 +141,8 @@ def transform_rankings():
         F.coalesce(F.element_at(DIVISION_MAP, division_key), F.lit("open_weight")),
     )
 
-    # La clave se calcula con valores ya tipados y normalizados; el IDENTITY
-    # queda fuera del hash porque cambia si se reconstruye la tabla.
+    # La clave identifica el ranking elegido; el ID estable identifica la
+    # combinacion de fecha, categoria y peleador aunque cambie el rank.
     record_value = F.concat_ws(
         "|",
         F.date_format(F.col("date"), "yyyy-MM-dd"),
@@ -153,9 +154,24 @@ def transform_rankings():
         "clave_registro", F.substring(F.sha2(record_value, 256), 1, 20)
     )
 
-    # El SHA solo identifica la fila; esta deduplicacion hace efectiva la
-    # idempotencia aunque Bronze contenga la misma fila en varios archivos.
-    return with_key.select(
+    # Una tabla de streaming solo agregaria filas y no podria sustituir un
+    # ranking anterior cuando llega otro menor en una ejecucion posterior.
+    # La vista materializada evalua todos los registros disponibles en Bronze.
+    orden = Window.partitionBy("date", "weightclass", "fighter").orderBy(
+        F.col("rank").asc(),
+        F.col("ingestion_timestamp").desc(),
+        F.col("source_file").asc(),
+        F.col("source_system").asc(),
+        F.col("batch_id").asc(),
+    )
+    ganadores = (
+        with_key.withColumn("_orden", F.row_number().over(orden))
+        .where(F.col("_orden") == 1)
+        .drop("_orden")
+        .withColumn("ranking_id", F.xxhash64("date", "weightclass", "fighter"))
+    )
+    return ganadores.select(
+        "ranking_id",
         "date",
         "weightclass",
         "fighter",
@@ -166,4 +182,4 @@ def transform_rankings():
         "source_file",
         "source_system",
         "batch_id",
-    ).dropDuplicates(["clave_registro"])
+    )
