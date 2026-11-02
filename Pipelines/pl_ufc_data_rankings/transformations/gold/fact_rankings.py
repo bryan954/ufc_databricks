@@ -121,7 +121,18 @@ def fact_ranking():
             | (F.col("peleador_id") == F.col("peleador_id_esperado"))
         )
     )
-    return validos.select(
+    # Numerar despues del filtro evita huecos por filas enviadas a cuarentena.
+    # Si cambia el conjunto de filas, los IDs posteriores pueden renumerarse.
+    orden = Window.orderBy(
+        F.col("date").asc(),
+        F.col("peleador_id").asc(),
+        F.col("division_id").asc(),
+        F.col("clave_registro").asc(),
+    )
+    numerados = validos.withColumn(
+        "ranking_id", F.row_number().over(orden).cast("bigint")
+    )
+    return numerados.select(
         "ranking_id",
         "clave_registro",
         F.col("date").alias("fecha"),
