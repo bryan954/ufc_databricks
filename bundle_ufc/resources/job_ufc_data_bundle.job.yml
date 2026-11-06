@@ -1,0 +1,53 @@
+resources:
+  jobs:
+    parameters:
+      catalog: ${var.catalog}
+      landing_schema: ${var.landing_schema}
+      bronze_schema: ${var.bronze_schema}
+      silver_schema: ${var.silver_schema}
+      gold_schema: ${var.gold_schema}
+    job_ufc_data_bundle:
+      name: job_ufc_data_bundle
+      tasks:
+        - task_key: b_init_history
+          notebook_task:
+            notebook_path: Notebooks/Ingest/nb_fighters_history
+            source: GIT
+        - task_key: s_clean_history
+          depends_on:
+            - task_key: b_init_history
+          notebook_task:
+            notebook_path: Notebooks/Transform/nb_fighters_clean
+            source: GIT
+        - task_key: s_dim_division
+          depends_on:
+            - task_key: b_init_history
+          notebook_task:
+            notebook_path: Notebooks/Transform/nb_dim_division
+            source: GIT
+        - task_key: s_dim_peleador
+          depends_on:
+            - task_key: s_clean_history
+            - task_key: s_dim_division
+          notebook_task:
+            notebook_path: Notebooks/Transform/nb_dim_peleador
+            source: GIT
+        - task_key: s_fact_pelea
+          depends_on:
+            - task_key: s_dim_peleador
+          notebook_task:
+            notebook_path: Notebooks/Transform/nb_fact_pelea
+            source: GIT
+        - task_key: s_fact_estadistica_peleador
+          depends_on:
+            - task_key: s_fact_pelea
+          notebook_task:
+            notebook_path: Notebooks/Transform/fact_estadistica_peleador
+            source: GIT
+      git_source:
+        git_url: https://github.com/bryan954/ufc_databricks
+        git_provider: gitHub
+        git_branch: ${var.git_branch}
+      queue:
+        enabled: true
+      performance_target: PERFORMANCE_OPTIMIZED

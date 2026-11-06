@@ -1,0 +1,58 @@
+# This is a Declarative Automation Bundle definition for bundle_ufc.
+# See https://docs.databricks.com/dev-tools/bundles/index.html for documentation.
+bundle:
+  name: bundle_ufc
+  uuid: 7475b036-afe7-412f-bb90-0aa420add694
+
+include:
+  - resources/*.yml
+
+# Variable declarations. These variables are assigned in the dev/prod targets below.
+variables:
+  catalog:
+    description: The catalog to use
+  landing_schema:
+    description: Esquema landing
+  bronze_schema:
+    description: Esquema bronze
+  silver_schema:
+    description: Esquema silver  
+  gold_schema:
+    description: Esquema gold
+  git_branch:
+    description: Rama de Git que usan los jobs con source GIT
+
+targets:
+  dev:
+    # The default target uses 'mode: development' to create a development copy.
+    # - Deployed resources get prefixed with '[dev my_user_name]'
+    # - Any job schedules and triggers are paused by default.
+    # See also https://docs.databricks.com/dev-tools/bundles/deployment-modes.html.
+    mode: development
+    default: true
+    workspace:
+      host: https://dbc-712510c4-1804.cloud.databricks.com
+    variables:
+      catalog: ufc_data_dev
+      landing_schema: landing
+      bronze_schema: bronze
+      silver_schema: silver
+      gold_schema: gold
+      git_branch: dev
+
+  prod:
+    mode: production
+    workspace:
+      host: https://dbc-712510c4-1804.cloud.databricks.com
+      # We explicitly deploy to /Workspace/Users/bryanpa_22@hotmail.com to make sure we only have a single copy.
+      root_path: /Workspace/Users/bryanpa_22@hotmail.com/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: ufc_data_prod
+      landing_schema: landing
+      bronze_schema: bronze
+      silver_schema: silver
+      gold_schema: gold
+      git_branch: main
+    permissions:
+      - user_name: bryanpa_22@hotmail.com
+        level: CAN_MANAGE
