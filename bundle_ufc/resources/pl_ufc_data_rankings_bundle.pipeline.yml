@@ -1,0 +1,26 @@
+resources:
+  pipelines:
+    pl_ufc_data_rankings_bundle:
+      name: pl_ufc_data_rankings_bundle
+      configuration:
+        catalog: ${var.catalog}
+        landing_schema: ${var.landing_schema}
+        bronze_schema: ${var.bronze_schema}
+        silver_schema: ${var.silver_schema}
+        gold_schema: ${var.gold_schema}
+
+      libraries:
+        - glob:
+            include: ../src/pipelines/pl_ufc_data_rankings_bundle/transformations/**
+
+      schema: ${var.bronze_schema}
+      continuous: false
+      photon: true
+      channel: CURRENT
+      catalog: ${var.catalog}
+      serverless: true
+      event_log:
+        name: event_log_ufc_data
+        schema: logs
+        catalog: ${var.catalog}
+      root_path: ../src/pipelines/pl_ufc_data_rankings_bundle
