@@ -1,11 +1,5 @@
 resources:
-  catalogs:
-    ufc_data:
-      name: ${var.catalog}
   schemas:
-    landing:
-      catalog_name: ${var.catalog}
-      name: ${var.landing_schema}
     bronze:
       catalog_name: ${var.catalog}
       name: ${var.bronze_schema}
@@ -18,9 +12,3 @@ resources:
     logs:
       catalog_name: ${var.catalog}
       name: logs        # para el event_log del pipeline
-  volumes:
-    vol_landing:
-      catalog_name: ${var.catalog}
-      schema_name: ${var.landing_schema}
-      name: vol_landing
-      volume_type: MANAGED

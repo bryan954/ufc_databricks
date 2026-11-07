@@ -1,13 +1,18 @@
 resources:
   jobs:
-    parameters:
-      catalog: ${var.catalog}
-      landing_schema: ${var.landing_schema}
-      bronze_schema: ${var.bronze_schema}
-      silver_schema: ${var.silver_schema}
-      gold_schema: ${var.gold_schema}
     job_ufc_data_week_bundle:
       name: job_ufc_data_week_bundle
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: landing_schema
+          default: ${var.landing_schema}
+        - name: bronze_schema
+          default: ${var.bronze_schema}
+        - name: silver_schema
+          default: ${var.silver_schema}
+        - name: gold_schema
+          default: ${var.gold_schema}
       tasks:
         - task_key: b_init_history
           notebook_task:
