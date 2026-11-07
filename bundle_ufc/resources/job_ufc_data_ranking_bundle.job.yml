@@ -1,0 +1,15 @@
+resources:
+  jobs:
+    job_ufc_data_ranking_bundle:
+      name: job_ufc_data_ranking_bundle
+      trigger:
+        pause_status: UNPAUSED
+        file_arrival:
+          url: /Volumes/ufc_data/landing/vol_landing/rankings/week/
+      tasks:
+        - task_key: pl_ufc_rankings_bundle
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.pl_ufc_data_rankings_bundle.id}
+      queue:
+        enabled: true
+      performance_target: PERFORMANCE_OPTIMIZED
