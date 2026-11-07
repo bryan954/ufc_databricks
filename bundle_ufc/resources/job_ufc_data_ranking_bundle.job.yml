@@ -5,7 +5,7 @@ resources:
       trigger:
         pause_status: UNPAUSED
         file_arrival:
-          url: /Volumes/ufc_data/landing/vol_landing/rankings/week/
+          url: /Volumes/${var.catalog}/${var.landing_schema}/vol_landing/rankings/week/
       tasks:
         - task_key: pl_ufc_rankings_bundle
           pipeline_task:
