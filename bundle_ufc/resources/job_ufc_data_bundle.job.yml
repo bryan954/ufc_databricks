@@ -30,16 +30,24 @@ resources:
           notebook_task:
             notebook_path: Notebooks/Transform/nb_dim_division
             source: GIT
+        - task_key: s_dim_fecha
+          depends_on:
+            - task_key: s_clean_history
+          notebook_task:
+            notebook_path: Notebooks/Transform/nb_dim_fecha
+            source: GIT
         - task_key: s_dim_peleador
           depends_on:
             - task_key: s_clean_history
             - task_key: s_dim_division
+            - task_key: s_dim_fecha
           notebook_task:
             notebook_path: Notebooks/Transform/nb_dim_peleador
             source: GIT
         - task_key: s_fact_pelea
           depends_on:
             - task_key: s_dim_peleador
+            - task_key: s_dim_fecha
           notebook_task:
             notebook_path: Notebooks/Transform/nb_fact_pelea
             source: GIT

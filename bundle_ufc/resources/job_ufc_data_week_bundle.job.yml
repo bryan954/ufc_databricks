@@ -30,15 +30,23 @@ resources:
           notebook_task:
             notebook_path: Notebooks/Transform/nb_dim_division
             source: GIT
+        - task_key: g_dim_fecha
+          depends_on:
+            - task_key: s_clean_history
+          notebook_task:
+            notebook_path: Notebooks/Transform/nb_dim_fecha
+            source: GIT
         - task_key: g_dim_peleador
           depends_on:
             - task_key: g_dim_division
+            - task_key: g_dim_fecha
           notebook_task:
             notebook_path: Notebooks/Transform/nb_dim_peleador
             source: GIT
         - task_key: g_fact_pelea
           depends_on:
             - task_key: g_dim_peleador
+            - task_key: g_dim_fecha
           notebook_task:
             notebook_path: Notebooks/Transform/nb_fact_pelea
             source: GIT
@@ -56,7 +64,7 @@ resources:
         enabled: true
       performance_target: PERFORMANCE_OPTIMIZED
       triggers:
-        - pause_status: UNPAUSED
+        - pause_status: PAUSED
           file_arrival:
             url: /Volumes/${var.catalog}/${var.landing_schema}/vol_landing/fighters/week/
         - pause_status: PAUSED

@@ -10,6 +10,7 @@ GOLD_SCHEMA = spark.conf.get("gold_schema")
 SILVER_TABLE = f"{CATALOG}.{spark.conf.get('silver_schema')}.s_rankings_clean"
 FIGHTER_TABLE = f"{CATALOG}.{GOLD_SCHEMA}.dim_peleador"
 DIVISION_TABLE = f"{CATALOG}.{GOLD_SCHEMA}.dim_division"
+FECHA_TABLE = f"{CATALOG}.{GOLD_SCHEMA}.dim_fecha"
 FACT_TABLE = f"{CATALOG}.{GOLD_SCHEMA}.fact_ranking"
 QUARANTINE_TABLE = f"{CATALOG}.{GOLD_SCHEMA}.ranking_cuarentena"
 RESOLVED_VIEW = "v_ranking_con_dimensiones"
@@ -83,6 +84,10 @@ def ranking_con_dimensiones():
         F.lower(F.trim("codigo")).alias("_codigo_dimension"),
         F.col("division_id").alias("_division_id_dimension"),
     )
+    fechas = spark.read.table(FECHA_TABLE).select(
+        F.col("fecha").alias("_fecha_dimension"),
+        F.col("fecha_id").alias("_fecha_id_dimension"),
+    )
 
     cruzado = rankings.join(
         peleadores,
@@ -91,6 +96,10 @@ def ranking_con_dimensiones():
     ).join(
         divisiones,
         F.col("division") == F.col("_codigo_dimension"),
+        "left",
+    ).join(
+        fechas,
+        F.col("date") == F.col("_fecha_dimension"),
         "left",
     )
     return cruzado.select(
@@ -104,6 +113,7 @@ def ranking_con_dimensiones():
         F.col("_alias.peleador_id_esperado").alias("peleador_id_esperado"),
         F.col("_peleador_id_dimension").alias("peleador_id"),
         F.col("_division_id_dimension").alias("division_id"),
+        F.col("_fecha_id_dimension").alias("fecha_id"),
     )
 
 
@@ -113,11 +123,14 @@ def ranking_con_dimensiones():
     table_properties={"quality": "gold"},
 )
 def fact_ranking():
-    """Incluye solo relaciones confirmadas con ambas dimensiones."""
+    """Incluye solo relaciones confirmadas con ambas dimensiones y el calendario."""
     resueltos = spark.read.table(RESOLVED_VIEW)
+    # fecha_id llega del cruce con dim_fecha: nulo significa que la fecha no
+    # existe en el calendario; esa fila va a cuarentena, no a la fact.
     validos = resueltos.where(
         F.col("peleador_id").isNotNull()
         & F.col("division_id").isNotNull()
+        & F.col("fecha_id").isNotNull()
         & (
             F.col("peleador_id_esperado").isNull()
             | (F.col("peleador_id") == F.col("peleador_id_esperado"))
@@ -138,6 +151,7 @@ def fact_ranking():
         "ranking_id",
         "clave_registro",
         F.col("date").alias("fecha"),
+        "fecha_id",
         "peleador_id",
         "division_id",
         "rank",
@@ -188,6 +202,7 @@ def ranking_cuarentena():
         F.col("nombre_corregido").isNotNull()
         | F.col("peleador_id").isNull()
         | F.col("division_id").isNull()
+        | F.col("fecha_id").isNull()
     ).join(
         sugerencias,
         F.col("fighter") == F.col("nombre_ranking"),
@@ -199,7 +214,8 @@ def ranking_cuarentena():
         F.col("nombre_similar_sugerido"),
     )
     motivo = (
-        F.when(
+        F.when(F.col("fecha_id").isNull(), "fecha_fuera_de_calendario")
+        .when(
             F.col("peleador_id_esperado").isNotNull()
             & (
                 F.col("peleador_id").isNull()
@@ -228,7 +244,9 @@ def ranking_cuarentena():
         F.col("division").alias("division_codigo"),
         "division_id",
         motivo.alias("motivo"),
-    ).where(F.col("distancia_levenshtein") > 0)
+    ).where(
+        (F.col("distancia_levenshtein") > 0) | F.col("fecha_id").isNull()
+    )
 
     # Ante varias filas en la misma fecha, la clave estable desempata.
     ultimo_por_peleador = Window.partitionBy("nombre_ranking").orderBy(
