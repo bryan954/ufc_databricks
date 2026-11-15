@@ -64,7 +64,7 @@ resources:
         enabled: true
       performance_target: PERFORMANCE_OPTIMIZED
       triggers:
-        - pause_status: PAUSED
+        - pause_status: UNPAUSED
           file_arrival:
             url: /Volumes/${var.catalog}/${var.landing_schema}/vol_landing/fighters/week/
         - pause_status: PAUSED
